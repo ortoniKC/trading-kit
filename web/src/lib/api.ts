@@ -92,6 +92,23 @@ export interface LessonRow {
   ts: string;
 }
 
+export interface PaperTrade {
+  id: number;
+  symbol: string;
+  segment: Segment;
+  side: "bull" | "bear";
+  qty: number;
+  entry_price: number;
+  stop_price: number | null;
+  current_price: number;
+  pnl_pct: number;
+  status: "open" | "closed";
+  driving_rule: string | null;
+  opened_at: string;
+  closed_at: string | null;
+  exit_reason: string | null;
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { "Content-Type": "application/json" },
@@ -129,4 +146,15 @@ export const api = {
     }),
   decisions: () => req<{ decisions: DecisionRow[]; lessons: LessonRow[] }>("/api/decisions"),
   runReview: () => req<{ ok: boolean }>("/api/review", { method: "POST" }),
+  paperTrades: () => req<{ trades: PaperTrade[] }>("/api/paper-trades"),
+  openPaperTrade: (body: {
+    symbol: string;
+    segment: Segment;
+    side: "bull" | "bear";
+    qty: number;
+    stop_price?: number | null;
+    driving_rule?: string | null;
+  }) => req<PaperTrade>("/api/paper-trades", { method: "POST", body: JSON.stringify(body) }),
+  closePaperTrade: (id: number) =>
+    req<PaperTrade>(`/api/paper-trades/${id}/close`, { method: "POST" }),
 };

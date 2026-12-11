@@ -9,8 +9,10 @@ import { DiscoverPanel } from "@/components/DiscoverPanel"
 import { BacktestPanel } from "@/components/BacktestPanel"
 import { WatchlistPanel } from "@/components/WatchlistPanel"
 import { DecisionsPanel } from "@/components/DecisionsPanel"
+import { PaperTradesPanel } from "@/components/PaperTradesPanel"
+import { HelpPanel } from "@/components/HelpPanel"
 
-type TabId = "analyze" | "discover" | "backtest" | "watchlist" | "decisions"
+type TabId = "analyze" | "discover" | "backtest" | "watchlist" | "decisions" | "paper" | "help"
 
 export default function App() {
   const [tab, setTab] = useState<TabId>("discover")
@@ -71,6 +73,12 @@ export default function App() {
             <TabButton selected={tab === "decisions"} onClick={() => setTab("decisions")}>
               Decisions & Review
             </TabButton>
+            <TabButton selected={tab === "paper"} onClick={() => setTab("paper")}>
+              Paper Trades
+            </TabButton>
+            <TabButton selected={tab === "help"} onClick={() => setTab("help")}>
+              Help
+            </TabButton>
           </TabsList>
         </div>
       </header>
@@ -83,6 +91,8 @@ export default function App() {
         {tab === "backtest" && <BacktestPanel />}
         {tab === "watchlist" && <WatchlistPanel />}
         {tab === "decisions" && <DecisionsPanel />}
+        {tab === "paper" && <PaperTradesPanel />}
+        {tab === "help" && <HelpPanel />}
       </main>
     </div>
   )

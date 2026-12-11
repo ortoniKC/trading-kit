@@ -1,5 +1,5 @@
 """Decision engine: builds observed fields, runs rules, arbitrates, runs the debate, logs."""
-import json, datetime as dt
+import json, time, datetime as dt
 import pandas as pd
 import store, review
 from config import SEGMENTS, DB_PATH, WATCHLIST_PATH, MIS_PATH, ask, parse_json
@@ -23,6 +23,16 @@ JUDGE_ROLE = ("Role: you do not decide the direction; the arbiter already did. R
               "claim that conflicts with the snapshot. Set veto true only when an item in "
               "past_mistakes_to_avoid clearly matches the current state. Output "
               '{"decisive_claims_verified": true, "veto": false, "veto_reason": ""}')
+
+DEBATE_ROLE = ("Role: produce bull case, bear case, and judge verification in one JSON object. "
+               "Bull/bear argue strongest snapshot case and name one weakener. "
+               "Judge does not decide direction; sets veto true only if past_mistakes_to_avoid clearly matches. "
+               'Output {"bull":{"claims":[{"text":"","field":"","value":0}],"weakener":""},'
+               '"bear":{"claims":[{"text":"","field":"","value":0}],"weakener":""},'
+               '"judge":{"decisive_claims_verified":true,"veto":false,"veto_reason":""}}')
+
+_PREVIEW_CACHE: dict[tuple, tuple[float, dict]] = {}
+_PREVIEW_TTL = 300.0
 
 def now_ist() -> dt.datetime:
     return dt.datetime.now(store.IST)
@@ -117,20 +127,32 @@ def analyze(symbol: str, segment: str, adapter, conn=None, llm=None, at=None) ->
         return {"action": "WAIT", "reason": reason, "fired": fired_ids, "arbiter": arb,
                 "preview": preview}
 
+    if preview:
+        ck = (symbol, segment, id(llm))
+        cached = _PREVIEW_CACHE.get(ck)
+        if cached and (time.monotonic() - cached[0]) < _PREVIEW_TTL:
+            return cached[1]
+
     rule_stats = []
     for r in fired:
         w, n, _ = stats(conn, r.id, symbol=symbol)
         rule_stats.append({"id": r.id, "side": r.side, "name": r.name,
                            "win_rate": round(w / n, 3) if n else None, "trials": n})
-    context = {"symbol": symbol, "fields": fields, "fired_rules": rule_stats,
+    compact_fields = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in fields.items()}
+    context = {"symbol": symbol, "fields": compact_fields, "fired_rules": rule_stats,
                "past_mistakes_to_avoid": review.lessons_for(conn, segment, fired_ids)}
+    ctx_json = json.dumps(context, separators=(",", ":"))
     ts = store.now()
     try:
-        bull = parse_json(llm(BASE.format(ts=ts) + "\n" + BULL_ROLE, json.dumps(context)))
-        bear = parse_json(llm(BASE.format(ts=ts) + "\n" + BEAR_ROLE, json.dumps(context)))
-        judge = parse_json(llm(BASE.format(ts=ts) + "\n" + JUDGE_ROLE,
-                               json.dumps({"context": context, "arbiter": arb,
-                                           "bull": bull, "bear": bear})))
+        combined = parse_json(llm(BASE.format(ts=ts) + "\n" + DEBATE_ROLE, ctx_json))
+        if all(k in combined for k in ("bull", "bear", "judge")):
+            bull, bear, judge = combined["bull"], combined["bear"], combined["judge"]
+        else:
+            bull = parse_json(llm(BASE.format(ts=ts) + "\n" + BULL_ROLE, ctx_json))
+            bear = parse_json(llm(BASE.format(ts=ts) + "\n" + BEAR_ROLE, ctx_json))
+            judge = parse_json(llm(BASE.format(ts=ts) + "\n" + JUDGE_ROLE,
+                                   json.dumps({"context": context, "arbiter": arb,
+                                               "bull": bull, "bear": bear}, separators=(",", ":"))))
     except Exception as e:
         if not preview:
             _log(conn, segment, symbol, fields, fired_ids, "WAIT", None, {"error": str(e)}, horizon)
@@ -155,6 +177,8 @@ def analyze(symbol: str, segment: str, adapter, conn=None, llm=None, at=None) ->
               "entry": fields["entry_price"], "preview": preview}
     if not preview:
         _log(conn, segment, symbol, fields, fired_ids, action, arb["driving_rule"], judge, horizon)
+    else:
+        _PREVIEW_CACHE[(symbol, segment, id(llm))] = (time.monotonic(), result)
     return result
 
 def load_watchlist(path: str = WATCHLIST_PATH) -> dict:

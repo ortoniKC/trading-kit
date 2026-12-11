@@ -26,12 +26,15 @@ export function AnalyzePanel({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [res, setRes] = useState<AnalyzeResponse | null>(null)
+  const [paperQty, setPaperQty] = useState("10")
+  const [paperSaved, setPaperSaved] = useState<string | null>(null)
 
   const run = async (e?: React.FormEvent) => {
     e?.preventDefault()
     if (!symbol.trim()) return
     setLoading(true)
     setError(null)
+    setPaperSaved(null)
     try {
       const data = await api.analyze({
         symbol: symbol.trim().toUpperCase(),
@@ -157,8 +160,42 @@ export function AnalyzePanel({
                       {res.arbiter.bull_edge.toFixed(4)} / Bear {res.arbiter.bear_edge?.toFixed(4)}
                     </span>
                   )}
+                  {(res.action.startsWith("BUY-READY") || res.action.startsWith("SHORT-READY")) && (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min={1}
+                        value={paperQty}
+                        onChange={(e) => setPaperQty(e.target.value)}
+                        aria-label="Paper trade quantity"
+                        className="h-8 w-20"
+                      />
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          const side = res.action.startsWith("SHORT") ? "bear" : "bull"
+                          const t = await api.openPaperTrade({
+                            symbol: symbol.trim().toUpperCase(),
+                            segment,
+                            side,
+                            qty: Math.max(1, parseInt(paperQty || "1", 10)),
+                            stop_price: res.stop ?? null,
+                            driving_rule: res.driving_rule ?? null,
+                          })
+                          setPaperSaved(`Opened paper trade #${t.id} (${t.qty} @ ₹${t.entry_price})`)
+                        }}
+                      >
+                        Paper Trade
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
+              {paperSaved && (
+                <div className="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-500">
+                  {paperSaved}
+                </div>
+              )}
 
               {res.reason && (
                 <p className="mt-3 text-sm text-[var(--muted-foreground)]">Reason: {res.reason}</p>

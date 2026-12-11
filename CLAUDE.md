@@ -18,6 +18,7 @@ records, runs a bull/bear debate, and outputs BUY-READY, SHORT-READY, or WAIT wi
 - Never automate the Zerodha login. The owner logs in through the browser with their own 2FA.
 
 ## How to work in this repo
+- Use a TDD approach: write a failing test first for new features or bug fixes, then implement.
 - Run `./run.sh test` before and after every change. All tests must pass.
 - Do not hard-code symbols. They come from watchlist.json.
 - Do not edit `data/trading.db` by hand. Backtest counts go in the rules table via the backtest step.

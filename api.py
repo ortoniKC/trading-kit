@@ -50,6 +50,16 @@ class WatchlistReq(BaseModel):
     universe: list[str] | None = None
 
 
+class PaperTradeReq(BaseModel):
+    symbol: str
+    segment: str = "swing"
+    side: str = "bull"
+    qty: int = 1
+    entry_price: float | None = None
+    stop_price: float | None = None
+    driving_rule: str | None = None
+
+
 @app.get("/api/health")
 def health():
     today = dt.datetime.now(store.IST).date().isoformat()
@@ -192,3 +202,77 @@ def run_review():
     review.evaluate(conn, _adapter())
     review.health_check(conn)
     return {"ok": True}
+
+
+def _latest_price(adapter: KiteAdapter, symbol: str) -> float:
+    import math
+    df = adapter.get_historical(symbol, "day", 10)
+    closes = df["close"].dropna() if not df.empty else []
+    if len(closes) == 0:
+        raise HTTPException(400, f"No price data for {symbol}")
+    val = round(float(closes.iloc[-1]), 2)
+    if math.isnan(val):
+        raise HTTPException(400, f"Invalid price for {symbol}")
+    return val
+
+
+@app.get("/api/paper-trades")
+def list_paper_trades():
+    conn = store.connect(config.DB_PATH)
+    adapter = _adapter()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM paper_trades ORDER BY id DESC")]
+    prices: dict[str, float] = {}
+    for r in rows:
+        if r["status"] == "open":
+            sym = r["symbol"]
+            if sym not in prices:
+                try:
+                    prices[sym] = _latest_price(adapter, sym)
+                except Exception:
+                    prices[sym] = r["current_price"] or r["entry_price"]
+            cur = prices[sym]
+            entry = r["entry_price"]
+            pnl_pct = (((cur - entry) if r["side"] == "bull" else (entry - cur)) / entry * 100) if entry else 0.0
+            r["current_price"] = cur
+            r["pnl_pct"] = round(pnl_pct, 2)
+            conn.execute(
+                "UPDATE paper_trades SET current_price=?, pnl_pct=? WHERE id=?",
+                (cur, r["pnl_pct"], r["id"]),
+            )
+    conn.commit()
+    return {"trades": rows}
+
+
+@app.post("/api/paper-trades")
+def create_paper_trade(req: PaperTradeReq):
+    conn = store.connect(config.DB_PATH)
+    adapter = _adapter()
+    sym = req.symbol.strip().upper()
+    entry = req.entry_price or _latest_price(adapter, sym)
+    now_ts = store.now()
+    cur = conn.execute(
+        """INSERT INTO paper_trades(symbol, segment, side, qty, entry_price, stop_price, current_price, pnl_pct, status, driving_rule, opened_at)
+           VALUES(?, ?, ?, ?, ?, ?, ?, 0.0, 'open', ?, ?)""",
+        (sym, req.segment, req.side, max(req.qty, 1), entry, req.stop_price, entry, req.driving_rule, now_ts),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM paper_trades WHERE id=?", (cur.lastrowid,)).fetchone()
+    return dict(row)
+
+
+@app.post("/api/paper-trades/{trade_id}/close")
+def close_paper_trade(trade_id: int):
+    conn = store.connect(config.DB_PATH)
+    row = conn.execute("SELECT * FROM paper_trades WHERE id=?", (trade_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Paper trade not found")
+    r = dict(row)
+    cur_px = _latest_price(_adapter(), r["symbol"])
+    entry = r["entry_price"]
+    pnl_pct = round((((cur_px - entry) if r["side"] == "bull" else (entry - cur_px)) / entry * 100) if entry else 0.0, 2)
+    conn.execute(
+        "UPDATE paper_trades SET current_price=?, pnl_pct=?, status='closed', closed_at=?, exit_reason='manual' WHERE id=?",
+        (cur_px, pnl_pct, store.now(), trade_id),
+    )
+    conn.commit()
+    return dict(conn.execute("SELECT * FROM paper_trades WHERE id=?", (trade_id,)).fetchone())

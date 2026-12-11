@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS outcomes(decision_id INTEGER PRIMARY KEY, reason TEXT
 CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY AUTOINCREMENT, decision_id INTEGER,
   segment TEXT, failure_type TEXT, signature TEXT, lesson TEXT, guard_rule_id TEXT,
   status TEXT DEFAULT 'candidate', ts TEXT);
+CREATE TABLE IF NOT EXISTS paper_trades(id INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol TEXT, segment TEXT, side TEXT, qty INTEGER DEFAULT 1,
+  entry_price REAL, stop_price REAL, current_price REAL,
+  pnl_pct REAL DEFAULT 0, status TEXT DEFAULT 'open',
+  driving_rule TEXT, opened_at TEXT, closed_at TEXT, exit_reason TEXT);
 """
 
 def connect(path: str = "trading.db"):

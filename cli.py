@@ -51,7 +51,7 @@ def main(argv: list[str]) -> None:
     if cmd == "login":
         import login_kite; login_kite.main(); return
     if cmd == "test":
-        codes = [subprocess.call([sys.executable, t]) for t in ("tests/test_core.py", "tests/test_engine.py")]
+        codes = [subprocess.call([sys.executable, t]) for t in ("tests/test_core.py", "tests/test_engine.py", "tests/test_api.py")]
         sys.exit(max(codes))
     if cmd == "web":
         env = os.environ.copy()

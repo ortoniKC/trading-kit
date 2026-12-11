@@ -9,7 +9,7 @@ try:
 except Exception:
     _client = None  # tests and offline runs use stubs
 
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 DB_PATH = os.environ.get("TRADING_DB", "data/trading.db")
 WATCHLIST_PATH = "watchlist.json"
 MIS_PATH = "data/mis_allowed.txt"
@@ -28,17 +28,24 @@ MIN_EDGE, MARGIN = 0.03, 0.02
 SUSPEND_GAP, SUSPEND_WINDOW = 0.15, 20
 
 def ask(system: str, user: str, max_tokens: int = 700) -> str:
+    import time
     if _client is None:
         raise RuntimeError("Gemini client not configured. Run ./setup.sh to add GEMINI_API_KEY.")
-    r = _client.models.generate_content(
-        model=MODEL,
-        contents=user,
-        config=types.GenerateContentConfig(
-            system_instruction=system,
-            max_output_tokens=max_tokens,
-        ),
+    cfg = types.GenerateContentConfig(
+        system_instruction=system,
+        max_output_tokens=max(max_tokens, 2048),
+        response_mime_type="application/json",
     )
-    return r.text or ""
+    for attempt in range(2):
+        try:
+            r = _client.models.generate_content(model=MODEL, contents=user, config=cfg)
+            return r.text or ""
+        except Exception as e:
+            msg = str(e)
+            if attempt == 0 and any(k in msg for k in ("429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE")):
+                time.sleep(1.5)
+                continue
+            raise
 
 def parse_json(text: str) -> dict:
     m = re.search(r"\{.*\}", text, re.S)

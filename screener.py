@@ -37,17 +37,20 @@ def discover(segment: str, adapter, conn, limit: int = 10) -> list[dict]:
 
 
 def _yfinance_rows(adapter) -> list[dict]:
-    import engine
+    import math, engine
     wl = engine.load_watchlist()
     symbols = sorted({s for syms in wl.values() for s in syms})
     rows = []
     for sym in symbols:
-        df = adapter.get_historical(sym, "day", 5)
+        try:
+            df = adapter.get_historical(sym, "day", 5).dropna(subset=["close", "volume"])
+        except Exception:
+            continue
         if len(df) < 2:
             continue
         last, prev = float(df["close"].iloc[-1]), float(df["close"].iloc[-2])
         vol = float(df["volume"].iloc[-1])
-        if not prev or last < MIN_PRICE:
+        if any(math.isnan(x) for x in (last, prev, vol)) or not prev or last < MIN_PRICE:
             continue
         turnover_cr = last * vol / 1e7
         if turnover_cr < MIN_TURNOVER_CR:

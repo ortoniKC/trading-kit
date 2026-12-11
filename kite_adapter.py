@@ -56,6 +56,7 @@ class KiteAdapter:
         if df.empty:
             return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
         df = df.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]]
+        df = df.dropna(subset=["open", "high", "low", "close"])
         df.index.name = "date"
         return df
 
