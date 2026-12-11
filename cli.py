@@ -6,7 +6,7 @@
    ./run.sh review
    ./run.sh test
 """
-import sys, json, datetime as dt, subprocess
+import os, sys, json, datetime as dt, subprocess
 import envfile
 envfile.load_env()
 import store, review
@@ -45,7 +45,7 @@ def print_report(symbol: str, segment: str, res: dict) -> None:
 
 def main(argv: list[str]) -> None:
     cmd = argv[0] if argv else "help"
-    if cmd == "help" or cmd not in {"login", "test", "screen", "analyze", "watch", "review", "backtest", "swing-loop", "discover"}:
+    if cmd == "help" or cmd not in {"login", "test", "screen", "analyze", "watch", "review", "backtest", "swing-loop", "discover", "web"}:
         print(__doc__)
         return
     if cmd == "login":
@@ -53,6 +53,15 @@ def main(argv: list[str]) -> None:
     if cmd == "test":
         codes = [subprocess.call([sys.executable, t]) for t in ("tests/test_core.py", "tests/test_engine.py")]
         sys.exit(max(codes))
+    if cmd == "web":
+        env = os.environ.copy()
+        env["PATH"] = f"/opt/homebrew/bin:{env.get('PATH', '')}"
+        api_proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "api:app", "--host", "127.0.0.1", "--port", "8000"])
+        try:
+            subprocess.call(["npm", "run", "dev"], cwd="web", env=env)
+        finally:
+            api_proc.terminate()
+        return
 
     require_login()
     from kite_adapter import KiteAdapter

@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#fafafa, #09090b);
+  --foreground: light-dark(#09090b, #fafafa);
+  --card: light-dark(#ffffff, #111114);
+  --card-foreground: light-dark(#09090b, #fafafa);
+  --muted: light-dark(#f4f4f5, #18181b);
+  --muted-foreground: light-dark(#71717a, #a1a1aa);
+  --border: light-dark(#e4e4e7, #27272a);
+  --primary: light-dark(#18181b, #fafafa);
+  --primary-foreground: light-dark(#fafafa, #18181b);
+  --accent: light-dark(#f4f4f5, #27272a);
+  --accent-foreground: light-dark(#18181b, #fafafa);
+  --destructive: #ef4444;
+  --radius: 0.5rem;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
