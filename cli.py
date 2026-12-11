@@ -45,7 +45,7 @@ def print_report(symbol: str, segment: str, res: dict) -> None:
 
 def main(argv: list[str]) -> None:
     cmd = argv[0] if argv else "help"
-    if cmd == "help" or cmd not in {"login", "test", "screen", "analyze", "watch", "review", "backtest", "swing-loop"}:
+    if cmd == "help" or cmd not in {"login", "test", "screen", "analyze", "watch", "review", "backtest", "swing-loop", "discover"}:
         print(__doc__)
         return
     if cmd == "login":
@@ -100,6 +100,13 @@ def main(argv: list[str]) -> None:
         for symbol in load_watchlist().get("swing", []):
             backtest.backtest_symbol(symbol, "swing", adapter, conn)
             print_report(symbol, "swing", analyze(symbol, "swing", adapter))
+    elif cmd == "discover":
+        import screener
+        segment = argv[1] if len(argv) > 1 and argv[1] in SEGMENTS else "swing"
+        conn = store.connect(DB_PATH)
+        rows = screener.discover(segment, adapter, conn)
+        for r in rows:
+            print(f"{r['symbol']:<12} {r['action']:<20} rule={r['rule']:<4} bull={r['bull_edge']:+.4f} bear={r['bear_edge']:+.4f}")
 
 if __name__ == "__main__":
     main(sys.argv[1:])

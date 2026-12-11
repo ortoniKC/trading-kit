@@ -9,7 +9,9 @@ from risk import stop_for
 
 BASE = ("You analyze a snapshot of NSE stock data timestamped {ts}. Use only values present in the "
         "snapshot; if a value is missing, say so and do not estimate. Make no price forecasts and no "
-        "statements about what will happen. Cite every claim with its field and exact value. Reply with JSON only.")
+        "statements about what will happen. Every item in \"claims\" MUST use an exact key from \"fields\" "
+        "(e.g. close, sma_50, sma_200, rsi_14, atr_14, entry_price) and its numeric value—never use "
+        "\"fired_rules\" or \"win_rate\" as a claim field (mention rule win rates in \"text\" only). Reply with JSON only.")
 
 BULL_ROLE = ("Role: argue the strongest case from the snapshot for the BULL side, addressing the fired "
              "bull rules and their measured win rates. Name the one measured fact that would weaken your case. "
@@ -106,7 +108,7 @@ def analyze(symbol: str, segment: str, adapter, conn=None, llm=None, at=None) ->
 
     fired = fired_rules(segment, fields)
     fired_ids = [r.id for r in fired]
-    arb = arbitrate(conn, segment, fired)
+    arb = arbitrate(conn, segment, fired, symbol=symbol)
     if arb["action"] == "WAIT":
         if not preview:
             _log(conn, segment, symbol, fields, fired_ids, "WAIT", None, None, horizon)
@@ -117,7 +119,7 @@ def analyze(symbol: str, segment: str, adapter, conn=None, llm=None, at=None) ->
 
     rule_stats = []
     for r in fired:
-        w, n, _ = stats(conn, r.id)
+        w, n, _ = stats(conn, r.id, symbol=symbol)
         rule_stats.append({"id": r.id, "side": r.side, "name": r.name,
                            "win_rate": round(w / n, 3) if n else None, "trials": n})
     context = {"symbol": symbol, "fields": fields, "fired_rules": rule_stats,

@@ -5,6 +5,37 @@ MIN_PRICE = 50
 MIN_TURNOVER_CR = 10
 TOP_N = 25
 
+def load_universe(path: str = "data/universe.txt") -> list[str]:
+    import os
+    if os.path.exists(path):
+        with open(path) as f:
+            return [line.strip().upper() for line in f if line.strip() and not line.startswith("#")]
+    import engine
+    wl = engine.load_watchlist()
+    return sorted({s for syms in wl.values() for s in syms})
+
+
+def discover(segment: str, adapter, conn, limit: int = 10) -> list[dict]:
+    """Backtest universe symbols and rank those with active signals by measured edge."""
+    import backtest, engine, rules
+    results = []
+    for sym in load_universe():
+        try:
+            backtest.backtest_symbol(sym, segment, adapter, conn)
+            fields = engine.swing_fields(adapter, sym) if segment == "swing" else engine.intraday_fields(adapter, sym)
+            if not fields:
+                continue
+            fired = rules.fired_rules(segment, fields)
+            arb = rules.arbitrate(conn, segment, fired, symbol=sym)
+            edge = max(arb["bull_edge"], arb["bear_edge"])
+            results.append({"symbol": sym, "action": arb["action"], "rule": arb.get("driving_rule") or "-",
+                            "bull_edge": arb["bull_edge"], "bear_edge": arb["bear_edge"], "edge": edge})
+        except Exception:
+            continue
+    results.sort(key=lambda r: (r["action"] != "WAIT", r["edge"]), reverse=True)
+    return results[:limit]
+
+
 def _yfinance_rows(adapter) -> list[dict]:
     import engine
     wl = engine.load_watchlist()

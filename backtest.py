@@ -4,14 +4,18 @@ import pandas as pd
 import config, indicators, risk, rules, store
 
 
-def _record_rule(conn, rule, wins: int, trials: int) -> None:
+def _record_rule(conn, symbol: str, rule, wins: int, trials: int) -> None:
     conn.execute(
-        """INSERT INTO rules(id, segment, side, name, bt_wins, bt_trials, status)
-           VALUES(?, ?, ?, ?, ?, ?, 'active')
-           ON CONFLICT(id) DO UPDATE SET
-             bt_wins = bt_wins + excluded.bt_wins,
-             bt_trials = bt_trials + excluded.bt_trials""",
-        (rule.id, rule.segment, rule.side, rule.name, wins, trials),
+        "INSERT OR IGNORE INTO rules(id, segment, side, name, status) VALUES(?, ?, ?, ?, 'active')",
+        (rule.id, rule.segment, rule.side, rule.name),
+    )
+    conn.execute(
+        """INSERT INTO symbol_rules(symbol, rule_id, bt_wins, bt_trials)
+           VALUES(?, ?, ?, ?)
+           ON CONFLICT(symbol, rule_id) DO UPDATE SET
+             bt_wins = excluded.bt_wins,
+             bt_trials = excluded.bt_trials""",
+        (symbol, rule.id, wins, trials),
     )
 
 
@@ -59,9 +63,9 @@ def _is_win(out: dict | None, side: str, entry: float, cost_pct: float) -> bool:
 
 
 def backtest_symbol(symbol: str, segment: str, adapter, conn, days: int | None = None) -> dict:
-    """Run rule backtest on historical bars for symbol/segment and update rules table."""
+    """Run non-overlapping rule backtest on historical bars for symbol/segment."""
     cfg = config.SEGMENTS[segment]
-    lookback = days or (60 if segment == "intraday" else 365)
+    lookback = days or (60 if segment == "intraday" else 1095)
     bars = adapter.get_historical(symbol, cfg["interval"], lookback)
     if bars.empty:
         return {}
@@ -71,6 +75,7 @@ def backtest_symbol(symbol: str, segment: str, adapter, conn, days: int | None =
 
     if segment == "swing":
         horizon = cfg["horizon_days"]
+        cooldown = {r.id: -1 for r in seg_rules}
         for i in range(200, len(bars) - horizon):
             fields = _swing_fields_at(bars.iloc[: i + 1])
             if not fields:
@@ -78,6 +83,8 @@ def backtest_symbol(symbol: str, segment: str, adapter, conn, days: int | None =
             entry_ts = bars.index[i]
             horizon_ts = bars.index[i + horizon]
             for r in seg_rules:
+                if i < cooldown[r.id]:
+                    continue
                 if r.test(fields):
                     stop = risk.stop_for(r.side, fields["entry_price"], fields["atr_14"], cfg["stop_atr"])
                     out = risk.path_outcome(bars, r.side, entry_ts, stop, horizon_ts)
@@ -85,11 +92,13 @@ def backtest_symbol(symbol: str, segment: str, adapter, conn, days: int | None =
                         stats[r.id]["trials"] += 1
                         if _is_win(out, r.side, fields["entry_price"], cfg["cost_pct"]):
                             stats[r.id]["wins"] += 1
+                        cooldown[r.id] = i + horizon
     else:
         for _, day_df in bars.groupby(bars.index.date):
-            if len(day_df) < 20:
+            if len(day_df) < 25:
                 continue
             exit_ts = day_df.index[-1]
+            taken = set()
             for i in range(14, len(day_df) - 1):
                 ts = day_df.index[i]
                 hhmm = ts.strftime("%H:%M")
@@ -99,6 +108,8 @@ def backtest_symbol(symbol: str, segment: str, adapter, conn, days: int | None =
                 if not fields:
                     continue
                 for r in seg_rules:
+                    if r.id in taken:
+                        continue
                     if r.test(fields):
                         stop = risk.stop_for(r.side, fields["entry_price"], fields["atr_14"], cfg["stop_atr"])
                         out = risk.path_outcome(day_df, r.side, ts, stop, exit_ts)
@@ -106,10 +117,10 @@ def backtest_symbol(symbol: str, segment: str, adapter, conn, days: int | None =
                             stats[r.id]["trials"] += 1
                             if _is_win(out, r.side, fields["entry_price"], cfg["cost_pct"]):
                                 stats[r.id]["wins"] += 1
+                            taken.add(r.id)
 
     for r in seg_rules:
         s = stats[r.id]
-        if s["trials"] > 0:
-            _record_rule(conn, r, s["wins"], s["trials"])
+        _record_rule(conn, symbol, r, s["wins"], s["trials"])
     conn.commit()
     return stats

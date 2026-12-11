@@ -20,7 +20,7 @@ SEGMENTS = {
                  "cost_pct": 0.10, "min_trials": 30, "stop_atr": 1.5, "horizon_days": 0},
     "swing": {"product": "CNC", "window_from": "15:35", "interval": "day",
               "lookback_days": 60, "allow_short": False, "cost_pct": 0.30,
-              "min_trials": 40, "stop_atr": 2.0, "horizon_days": 21},
+              "min_trials": 15, "stop_atr": 2.0, "horizon_days": 10},
 }  # cost_pct values are placeholders; calibrate before use
 
 PRIOR_RATE, PRIOR_WEIGHT = 0.5, 20

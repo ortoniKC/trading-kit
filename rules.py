@@ -46,25 +46,28 @@ def fired_rules(segment: str, fields: dict) -> list:
             pass  # missing field: the rule cannot fire
     return out
 
-def stats(conn, rule_id: str):
-    """Total trials and wins: backtest counts plus live outcomes, and status."""
+def stats(conn, rule_id: str, symbol: str | None = None):
+    """Total trials and wins: backtest counts (per-symbol if present) plus live outcomes, and status."""
     r = conn.execute("SELECT bt_wins, bt_trials, status FROM rules WHERE id=?",
                      (rule_id,)).fetchone()
+    sr = (conn.execute("SELECT bt_wins, bt_trials FROM symbol_rules WHERE symbol=? AND rule_id=?",
+                       (symbol, rule_id)).fetchone() if symbol else None)
+    bt_w, bt_n = (sr["bt_wins"], sr["bt_trials"]) if sr else (r["bt_wins"], r["bt_trials"])
     live = conn.execute("SELECT COUNT(*) n, COALESCE(SUM(side_correct),0) w "
                         "FROM rule_outcomes WHERE rule_id=?", (rule_id,)).fetchone()
-    return r["bt_wins"] + live["w"], r["bt_trials"] + live["n"], r["status"]
+    return bt_w + live["w"], bt_n + live["n"], r["status"]
 
 def edge(wins: int, trials: int) -> float:
     """Shrunk win rate minus 0.5, so small samples stay near zero."""
     return (wins + PRIOR_RATE * PRIOR_WEIGHT) / (trials + PRIOR_WEIGHT) - PRIOR_RATE
 
-def best_side(conn, segment, fired, side):
+def best_side(conn, segment, fired, side, symbol: str | None = None):
     best = (0.0, None)
     min_trials = SEGMENTS[segment]["min_trials"]
     for r in fired:
         if r.side != side:
             continue
-        w, n, status = stats(conn, r.id)
+        w, n, status = stats(conn, r.id, symbol=symbol)
         if status != "active" or n < min_trials:
             continue
         e = edge(w, n)
@@ -77,9 +80,9 @@ ACTION_MAP = {
     "swing": {"bull": "BUY-READY-SWING"},  # bear can only block a swing buy
 }
 
-def arbitrate(conn, segment: str, fired: list) -> dict:
-    bull_e, bull_rule = best_side(conn, segment, fired, "bull")
-    bear_e, bear_rule = best_side(conn, segment, fired, "bear")
+def arbitrate(conn, segment: str, fired: list, symbol: str | None = None) -> dict:
+    bull_e, bull_rule = best_side(conn, segment, fired, "bull", symbol=symbol)
+    bear_e, bear_rule = best_side(conn, segment, fired, "bear", symbol=symbol)
     allow_short = SEGMENTS[segment]["allow_short"]
     base = {"bull_edge": round(bull_e, 4), "bear_edge": round(bear_e, 4)}
 

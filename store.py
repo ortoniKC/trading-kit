@@ -4,6 +4,8 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY, segment TEXT, side TEXT, name TEXT,
   bt_wins INTEGER DEFAULT 0, bt_trials INTEGER DEFAULT 0, status TEXT DEFAULT 'active');
+CREATE TABLE IF NOT EXISTS symbol_rules(symbol TEXT, rule_id TEXT,
+  bt_wins INTEGER DEFAULT 0, bt_trials INTEGER DEFAULT 0, PRIMARY KEY(symbol, rule_id));
 CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, segment TEXT,
   symbol TEXT, ts TEXT, price REAL, fields TEXT, fired TEXT, action TEXT, driving_rule TEXT,
   judge TEXT, horizon_end TEXT, evaluated INTEGER DEFAULT 0);
