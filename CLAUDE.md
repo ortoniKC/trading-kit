@@ -26,6 +26,7 @@ records, runs a bull/bear debate, and outputs BUY-READY, SHORT-READY, or WAIT wi
   support (see review.promote_guard).
 
 ## File map
+- backtest.py: historical rule backtest using Kite/yfinance bars to populate rule stats
 - cli.py: entry point for every command
 - engine.py: builds observed fields, runs rules, arbitrates, runs the debate, logs decisions
 - rules.py: rule library, edge calculation, bull/bear arbiter
@@ -41,12 +42,12 @@ records, runs a bull/bear debate, and outputs BUY-READY, SHORT-READY, or WAIT wi
 - `./run.sh analyze SYMBOL intraday|swing`
 - `./run.sh watch intraday|swing`
 - `./run.sh screen movers|active`
+- `./run.sh backtest [SYMBOL] intraday|swing`
+- `./run.sh swing-loop`
 - `./run.sh review`
 - `./run.sh test`
 
 ## Known gaps (do not treat as done)
-- The backtest that fills rule statistics is not built yet. Until it exists, every rule has zero history
-  and the system returns WAIT.
 - Costs in config.py are placeholders.
 - No position sizing, daily loss limit, or kill switch yet.
 - Holiday calendar is not built in.
