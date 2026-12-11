@@ -45,7 +45,7 @@ def print_report(symbol: str, segment: str, res: dict) -> None:
 
 def main(argv: list[str]) -> None:
     cmd = argv[0] if argv else "help"
-    if cmd == "help" or cmd not in {"login", "test", "screen", "analyze", "watch", "review"}:
+    if cmd == "help" or cmd not in {"login", "test", "screen", "analyze", "watch", "review", "backtest", "swing-loop"}:
         print(__doc__)
         return
     if cmd == "login":
@@ -76,6 +76,30 @@ def main(argv: list[str]) -> None:
         review.evaluate(conn, adapter)
         review.health_check(conn)
         print("Review complete.")
+    elif cmd == "backtest":
+        import backtest
+        from engine import load_watchlist
+        if len(argv) == 2 and argv[1] in SEGMENTS:
+            segment = argv[1]
+            symbols = load_watchlist().get(segment, [])
+        elif len(argv) == 3 and argv[2] in SEGMENTS:
+            symbols, segment = [argv[1].upper()], argv[2]
+        else:
+            sys.exit("usage: ./run.sh backtest [SYMBOL] intraday|swing")
+        conn = store.connect(DB_PATH)
+        for symbol in symbols:
+            print(f"=== {symbol} ({segment}) ===")
+            stats = backtest.backtest_symbol(symbol, segment, adapter, conn)
+            for rid, s in stats.items():
+                rate = (s["wins"] / s["trials"] * 100) if s["trials"] else 0.0
+                print(f"{rid:<6} {s['wins']:>3}/{s['trials']:<4} ({rate:.1f}%)")
+    elif cmd == "swing-loop":
+        import backtest
+        from engine import load_watchlist
+        conn = store.connect(DB_PATH)
+        for symbol in load_watchlist().get("swing", []):
+            backtest.backtest_symbol(symbol, "swing", adapter, conn)
+            print_report(symbol, "swing", analyze(symbol, "swing", adapter))
 
 if __name__ == "__main__":
     main(sys.argv[1:])

@@ -7,7 +7,7 @@ records, runs a bull/bear debate, and outputs BUY-READY, SHORT-READY, or WAIT wi
 
 ## Hard rules (never change without the owner asking)
 - Cash equity only. Never place or suggest F&O (futures, options, or any derivative).
-- Intraday (MIS): long and short allowed, flat by 15:15 IST, symbols must be on data/mis_allowed.txt.
+- Intraday (MIS): long and short allowed, flat by 15:15 IST, symbols must be on ďata/mis_allowed.txt.
 - Swing (CNC): long only. A bear signal can block a buy but never create a sell-short.
 - Advisory only. `place_order` raises an error. Do not add order placement without an explicit request
   and a human confirmation step, plus static IP and Algo-ID handling.

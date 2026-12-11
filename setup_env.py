@@ -3,7 +3,7 @@ import getpass, os
 from envfile import load_env, set_key, PATH
 
 REQUIRED = {
-    "ANTHROPIC_API_KEY": "Anthropic API key (console.anthropic.com)",
+    "GEMINI_API_KEY": "Google Gemini API key (aistudio.google.com)",
     "KITE_API_KEY": "Kite Connect API key (developers.kite.trade)",
     "KITE_API_SECRET": "Kite Connect API secret",
 }

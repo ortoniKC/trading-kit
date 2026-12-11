@@ -3,12 +3,13 @@ import envfile
 envfile.load_env()
 
 try:
-    import anthropic
-    _client = anthropic.Anthropic()
+    from google import genai
+    from google.genai import types
+    _client = genai.Client() if os.environ.get("GEMINI_API_KEY") else None
 except Exception:
     _client = None  # tests and offline runs use stubs
 
-MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5")
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 DB_PATH = os.environ.get("TRADING_DB", "data/trading.db")
 WATCHLIST_PATH = "watchlist.json"
 MIS_PATH = "data/mis_allowed.txt"
@@ -28,10 +29,16 @@ SUSPEND_GAP, SUSPEND_WINDOW = 0.15, 20
 
 def ask(system: str, user: str, max_tokens: int = 700) -> str:
     if _client is None:
-        raise RuntimeError("Anthropic client not configured. Run ./setup.sh to add ANTHROPIC_API_KEY.")
-    r = _client.messages.create(model=MODEL, max_tokens=max_tokens, system=system,
-                                messages=[{"role": "user", "content": user}])
-    return "".join(b.text for b in r.content if b.type == "text")
+        raise RuntimeError("Gemini client not configured. Run ./setup.sh to add GEMINI_API_KEY.")
+    r = _client.models.generate_content(
+        model=MODEL,
+        contents=user,
+        config=types.GenerateContentConfig(
+            system_instruction=system,
+            max_output_tokens=max_tokens,
+        ),
+    )
+    return r.text or ""
 
 def parse_json(text: str) -> dict:
     m = re.search(r"\{.*\}", text, re.S)

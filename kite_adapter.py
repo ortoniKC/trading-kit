@@ -27,18 +27,37 @@ class KiteAdapter:
         return int(row.iloc[0]["instrument_token"])
 
     def get_quote(self, symbol: str) -> dict:
-        key = f"NSE:{symbol}"
-        return self.kite.quote([key])[key]
+        try:
+            key = f"NSE:{symbol}"
+            return self.kite.quote([key])[key]
+        except Exception:
+            df = self._yfinance_historical(symbol, "5minute", 1)
+            if df.empty:
+                raise ValueError(f"No quote data available for {symbol}")
+            return {"last_price": float(df["close"].iloc[-1])}
 
     def get_historical(self, symbol: str, interval: str, days: int) -> pd.DataFrame:
-        token = self.instrument_token(symbol)
-        end = dt.datetime.now(store.IST)
-        rows = self.kite.historical_data(token, end - dt.timedelta(days=days), end, interval)
-        if not rows:
+        try:
+            token = self.instrument_token(symbol)
+            end = dt.datetime.now(store.IST)
+            rows = self.kite.historical_data(token, end - dt.timedelta(days=days), end, interval)
+            if not rows:
+                return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+            df = pd.DataFrame(rows)
+            df["date"] = pd.to_datetime(df["date"])
+            return df.set_index("date")
+        except Exception:
+            return self._yfinance_historical(symbol, interval, days)
+
+    def _yfinance_historical(self, symbol: str, interval: str, days: int) -> pd.DataFrame:
+        import yfinance as yf
+        yf_interval = {"5minute": "5m", "day": "1d"}.get(interval, interval)
+        df = yf.Ticker(f"{symbol}.NS").history(period=f"{max(days, 1)}d", interval=yf_interval)
+        if df.empty:
             return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
-        df = pd.DataFrame(rows)
-        df["date"] = pd.to_datetime(df["date"])
-        return df.set_index("date")
+        df = df.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]]
+        df.index.name = "date"
+        return df
 
     def place_order(self, *args, **kwargs):
         raise RuntimeError("Advisory mode: order placement is disabled in this kit.")
