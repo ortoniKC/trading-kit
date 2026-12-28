@@ -67,6 +67,14 @@ try:
     r_close = client.post(f"/api/paper-trades/{trade['id']}/close")
     check("paper trade CLOSE returns 200", r_close.status_code == 200 and r_close.json()["status"] == "closed")
 
+    r_patch = client.patch(f"/api/paper-trades/{trade['id']}", json={"qty": 25})
+    check("paper trade PATCH qty returns 200", r_patch.status_code == 200 and r_patch.json()["qty"] == 25)
+
+    r_del = client.delete(f"/api/paper-trades/{trade['id']}")
+    check("paper trade DELETE returns 200", r_del.status_code == 200)
+    r_after = client.get("/api/paper-trades")
+    check("paper trade removed after DELETE", len(r_after.json()["trades"]) == 0)
+
     r_an = client.post("/api/analyze", json={"symbol": "MOCK", "segment": "swing", "preview": True})
     check("analyze preview returns 200", r_an.status_code == 200 and r_an.json()["preview"] is True)
 finally:

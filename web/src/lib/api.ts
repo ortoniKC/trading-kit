@@ -157,4 +157,8 @@ export const api = {
   }) => req<PaperTrade>("/api/paper-trades", { method: "POST", body: JSON.stringify(body) }),
   closePaperTrade: (id: number) =>
     req<PaperTrade>(`/api/paper-trades/${id}/close`, { method: "POST" }),
+  updatePaperTradeQty: (id: number, qty: number) =>
+    req<PaperTrade>(`/api/paper-trades/${id}`, { method: "PATCH", body: JSON.stringify({ qty }) }),
+  deletePaperTrade: (id: number) =>
+    req<{ ok: boolean }>(`/api/paper-trades/${id}`, { method: "DELETE" }),
 };

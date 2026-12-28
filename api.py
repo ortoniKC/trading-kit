@@ -60,6 +60,10 @@ class PaperTradeReq(BaseModel):
     driving_rule: str | None = None
 
 
+class PaperTradeUpdateReq(BaseModel):
+    qty: int
+
+
 @app.get("/api/health")
 def health():
     today = dt.datetime.now(store.IST).date().isoformat()
@@ -276,3 +280,24 @@ def close_paper_trade(trade_id: int):
     )
     conn.commit()
     return dict(conn.execute("SELECT * FROM paper_trades WHERE id=?", (trade_id,)).fetchone())
+
+
+@app.patch("/api/paper-trades/{trade_id}")
+def update_paper_trade(trade_id: int, req: PaperTradeUpdateReq):
+    conn = store.connect(config.DB_PATH)
+    row = conn.execute("SELECT * FROM paper_trades WHERE id=?", (trade_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Paper trade not found")
+    conn.execute("UPDATE paper_trades SET qty=? WHERE id=?", (max(req.qty, 1), trade_id))
+    conn.commit()
+    return dict(conn.execute("SELECT * FROM paper_trades WHERE id=?", (trade_id,)).fetchone())
+
+
+@app.delete("/api/paper-trades/{trade_id}")
+def delete_paper_trade(trade_id: int):
+    conn = store.connect(config.DB_PATH)
+    cur = conn.execute("DELETE FROM paper_trades WHERE id=?", (trade_id,))
+    conn.commit()
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Paper trade not found")
+    return {"ok": True}

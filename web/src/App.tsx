@@ -84,10 +84,12 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6">
+        <div hidden={tab !== "discover"}>
+          <DiscoverPanel onSelectSymbol={jumpToAnalyze} />
+        </div>
         {tab === "analyze" && (
           <AnalyzePanel key={`${selectedSymbol}-${selectedSegment}`} initialSymbol={selectedSymbol} initialSegment={selectedSegment} />
         )}
-        {tab === "discover" && <DiscoverPanel onSelectSymbol={jumpToAnalyze} />}
         {tab === "backtest" && <BacktestPanel />}
         {tab === "watchlist" && <WatchlistPanel />}
         {tab === "decisions" && <DecisionsPanel />}
